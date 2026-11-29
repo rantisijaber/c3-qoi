@@ -3,6 +3,9 @@ module c3_qoi;
 import std::os;
 import std::io;
 
+
+
+
 struct DimensionPair {
     uint width;
     uint height;
@@ -21,6 +24,9 @@ struct Rgba {
     char b;
     char a;
 }
+
+Rgba fake_prev = { .r = 0, .g = 0, .b = 0, .a = 255 };
+
 
 struct QoiFile {
     QoiHeader header;
@@ -72,6 +78,7 @@ fn void QoiFile.decode_header(&self) {
 
 fn Rgba[] QoiFile.decode(&self, char[] bytes) {
     self.qoi_data = bytes;
+    io::printf("%d", self.qoi_data.len);
     self.decode_header();
     usz pixel_count = (usz) self.header.w_h.width * (usz) self.header.w_h.height;
     Rgba[] arr64 = mem::new_array(Rgba, 64);
@@ -84,7 +91,7 @@ fn Rgba[] QoiFile.decode(&self, char[] bytes) {
                     .r = self.qoi_data[self.pos++], 
                     .g = self.qoi_data[self.pos++],
                     .b = self.qoi_data[self.pos++],
-                    .a = 255
+                    .a = i > 0 ? result[i - 1].a : fake_prev.a
                 };
                 arr64[hash_index(result[i])] = result[i];
                 continue;
@@ -99,16 +106,16 @@ fn Rgba[] QoiFile.decode(&self, char[] bytes) {
                 continue;
         }
 
-        switch (curr >> 7) {
+        switch (curr >> 6) {
             case 0x0: 
                 Rgba pixel = arr64[curr & 0x3f];                
                 result[i] = pixel;
             case 0x1: { 
-                char dr = (curr & 0x20) >> 4;
-                char dg = (curr & 0xB) >> 2;
+                char dr = (curr & 0x30) >> 4;
+                char dg = (curr & 0x0C) >> 2;
                 char db = (curr & 0x3);
                 
-                Rgba prev = result[i - 1];
+                Rgba prev = i > 0 ? result[i - 1] : fake_prev;
                 result[i] = {
                     .r = prev.r - 2 + dr,
                     .g = prev.g - 2 + dg,
@@ -116,34 +123,38 @@ fn Rgba[] QoiFile.decode(&self, char[] bytes) {
                     .a = prev.a
                 };
 
-                arr64[hash_index(result[i])];
+                arr64[hash_index(result[i])] = result[i];
             }
             // dr - dg: curr_px.r = prev_px.r + everything
         // dr_dg = (cur_px.r - prev_px.r) - (cur_px.g - prev_px.g)
         // db_dg = (cur_px.b - prev_px.b) - (cur_px.g - prev_px.g)
             case 0x2: {
-                Rgba prev = result[i - 1];
-                char dg = curr & 0x3F;
-                char drdb = self.qoi_data[self.pos];
-                char drdg = drdb & 0xF0 >> 4;
-                char dbdg = drdb & 0xF;
+                Rgba prev = i > 0 ? result[i - 1] : fake_prev;
+                char dg = (curr & 0x3F) - 32;
+                char drdb = self.qoi_data[self.pos++];
+                char drdg = ((drdb & 0xF0) >> 4) - 8;
+                char dbdg = (drdb & 0xF) - 8;
                 
                 char curr_g = dg + prev.g;
                 result[i] = {
-                    .r = drdg - (prev.r + prev.g + curr_g),
+                    .r = drdg + prev.r + dg,
                     .g = curr_g,
-                    .b = dbdg - (prev.b + prev.g + curr_g)
+                    .b = dbdg + prev.b + dg,
+                    .a = i > 0 ? result[i - 1].a : 255
                 };
-                arr64[hash_index(result[i])];
+                arr64[hash_index(result[i])] = result[i];
                 continue;
             }
                 
             case 0x3: {
-                char run = (curr & 0x3F);
-                Rgba prev = result[i - 1];
-                for (usz ri = 0; i < run; i++) {
+                char run = (curr & 0x3F) + 1;
+                Rgba prev = i > 0 ? result[i - 1] : fake_prev;
+                usz ri = 0;
+                for (ri = 0; i + ri < pixel_count 
+                     && ri < run; ri++) {
                     result[i + ri] = prev;
                 }
+                i = ri + i - 1;
                 continue;
             } 
         }
@@ -163,7 +174,7 @@ fn void encode(char[] image_raw) {
 
 fn int main(String[] args)
 {
-    if (args.len < 2) return 1;
+    if (args.len < 3) return 1;
     if (args[1] == "-d") {
         char[]? qoi_bytes = file::load(mem, args[2]);
         if (catch error = qoi_bytes) {
@@ -173,12 +184,14 @@ fn int main(String[] args)
         QoiFile file = {}; 
         Rgba[] result = file.decode(qoi_bytes);
         
-        char[] data = ((char*)&result)[:result.len * Rgba::size];
+        char[] data = ((char*)result.ptr)[:result.len * 4];
     // } else if (args[1] == "-e") {
     //     encode()
         File? decoded_output = file::open("decoded.bin", "wb");
-        defer (void)decoded_output.close();
+        
         if (catch error = decoded_output.write(data)) return 1;
+        
+        defer (void)decoded_output.close();
     }
         
 	io::printn("Hello, World!");
