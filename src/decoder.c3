@@ -101,7 +101,7 @@ fn Rgba[] QoiFile.decode(&self, char[] bytes) {
                     .r = drdg + prev.r + dg,
                     .g = curr_g,
                     .b = dbdg + prev.b + dg,
-                    .a = i > 0 ? result[i - 1].a : 255
+                    .a = i > 0 ? result[i - 1].a : fake_prev.a
                 };
                 arr64[hash_index(result[i])] = result[i];
                 continue;
