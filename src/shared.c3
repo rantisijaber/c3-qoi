@@ -6,6 +6,14 @@ struct DimensionPair {
     uint height;
 }
 
+fn ulong DimensionPair.calc(&self) @inline {
+    return (ulong)self.width * self.height;
+}
+
+fn bool DimensionPair.any_zero(&self) @inline {
+   return self.width == 0 || self.height == 0; 
+}
+
 struct QoiHeader {
     char colorspace;
     char channels;
