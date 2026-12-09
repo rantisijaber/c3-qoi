@@ -41,7 +41,7 @@ fn Rgba[] QoiFile.decode(&self, char[] bytes) {
     self.qoi_data = bytes;
     self.decode_header();
     io::printf("%d, %d\n", self.header.w_h.width, self.header.w_h.height);
-    usz pixel_count = (usz) self.header.w_h.width * (usz) self.header.w_h.height;
+    usz pixel_count = self.header.w_h.calc();
     Rgba[] arr64 = mem::new_array(Rgba, 64);
     Rgba[] result = mem::new_array(Rgba, (sz) pixel_count);
     for (usz i = 0; i < pixel_count; i++) {    

@@ -43,7 +43,7 @@ fn int main(String[] args)
             return 1;
         }
         
-        file.encode(area, channels, colorspace, raw);
+        file.encode(area,  colorspace, raw);
     }        
 	return 0;
 }
